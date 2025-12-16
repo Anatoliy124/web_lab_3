@@ -61,6 +61,11 @@ function startNewGame() {
     updateScore();
     saveGameState();
     hideGameOverModal();
+    
+    // Показываем мобильные кнопки если нужно
+    if (window.innerWidth <= 768) {
+        showMobileControls();
+    }
 }
 
 // Добавление случайной плитки (2 или 4)
@@ -82,26 +87,40 @@ function addRandomTile() {
     }
 }
 
-// Отрисовка игрового поля
-function renderBoard() {
+// Отрисовка игрового поля с анимацией
+function renderBoardWithAnimation(previousBoard) {
     const gameBoard = document.getElementById('gameBoard');
     const cells = gameBoard.querySelectorAll('.cell');
     
-    // Сохраняем текущие плитки для анимации
+    // Сохраняем текущие плитки
     const existingTiles = Array.from(gameBoard.querySelectorAll('.tile'));
     const tileMap = new Map();
     
     existingTiles.forEach(tile => {
-        const value = parseInt(tile.textContent);
-        const key = `${tile.dataset.row}-${tile.dataset.col}`;
+        const row = parseInt(tile.dataset.row);
+        const col = parseInt(tile.dataset.col);
+        const key = `${row}-${col}`;
         tileMap.set(key, tile);
     });
     
-    // Удаляем плитки, которых больше нет на доске
+    // Находим позиции плиток на предыдущей доске
+    const previousPositions = new Map();
+    if (previousBoard) {
+        for (let row = 0; row < BOARD_SIZE; row++) {
+            for (let col = 0; col < BOARD_SIZE; col++) {
+                if (previousBoard[row][col] !== 0) {
+                    const key = `${previousBoard[row][col]}-${row}-${col}`;
+                    previousPositions.set(key, { row, col });
+                }
+            }
+        }
+    }
+    
+    // Удаляем плитки, которых больше нет
     existingTiles.forEach(tile => {
         const row = parseInt(tile.dataset.row);
         const col = parseInt(tile.dataset.col);
-        if (GameState.board[row][col] === 0 || GameState.board[row][col] !== parseInt(tile.textContent)) {
+        if (GameState.board[row][col] === 0) {
             tile.classList.add('tile-removing');
             setTimeout(() => tile.remove(), 150);
         }
@@ -115,8 +134,16 @@ function renderBoard() {
                 const key = `${row}-${col}`;
                 let tile = tileMap.get(key);
                 
+                // Позиционирование плитки
+                const cellIndex = row * BOARD_SIZE + col;
+                const cell = cells[cellIndex];
+                const rect = cell.getBoundingClientRect();
+                const boardRect = gameBoard.getBoundingClientRect();
+                const newLeft = rect.left - boardRect.left;
+                const newTop = rect.top - boardRect.top;
+                
                 if (!tile || parseInt(tile.textContent) !== value) {
-                    // Создаем новую плитку или обновляем существующую
+                    // Создаем новую плитку
                     if (tile) {
                         tile.remove();
                     }
@@ -127,32 +154,59 @@ function renderBoard() {
                     tile.dataset.row = row;
                     tile.dataset.col = col;
                     
-                    // Позиционирование плитки
-                    const cellIndex = row * BOARD_SIZE + col;
-                    const cell = cells[cellIndex];
-                    const rect = cell.getBoundingClientRect();
-                    const boardRect = gameBoard.getBoundingClientRect();
+                    // Если это новая плитка (не было на предыдущей доске)
+                    const wasNew = !previousBoard || previousBoard[row][col] === 0;
                     
-                    tile.style.left = `${rect.left - boardRect.left}px`;
-                    tile.style.top = `${rect.top - boardRect.top}px`;
-                    
-                    // Анимация появления новой плитки
-                    tile.classList.add('tile-new');
-                    setTimeout(() => {
-                        tile.classList.remove('tile-new');
-                    }, 200);
+                    if (wasNew) {
+                        // Анимация появления новой плитки
+                        tile.style.left = `${newLeft}px`;
+                        tile.style.top = `${newTop}px`;
+                        tile.classList.add('tile-new');
+                        setTimeout(() => {
+                            tile.classList.remove('tile-new');
+                        }, 200);
+                    } else {
+                        // Анимация слияния
+                        tile.style.left = `${newLeft}px`;
+                        tile.style.top = `${newTop}px`;
+                        tile.classList.add('tile-merged');
+                        setTimeout(() => {
+                            tile.classList.remove('tile-merged');
+                        }, 200);
+                    }
                     
                     gameBoard.appendChild(tile);
                 } else {
-                    // Обновляем класс для изменения значения
-                    tile.className = `tile tile-${value}`;
-                    tile.textContent = value;
+                    // Плитка переместилась - анимируем движение
+                    const oldLeft = parseFloat(tile.style.left) || 0;
+                    const oldTop = parseFloat(tile.style.top) || 0;
                     
-                    // Анимация слияния
-                    tile.classList.add('tile-merged');
-                    setTimeout(() => {
-                        tile.classList.remove('tile-merged');
-                    }, 200);
+                    if (oldLeft !== newLeft || oldTop !== newTop) {
+                        tile.style.transition = 'all 0.15s ease-in-out';
+                        tile.style.left = `${newLeft}px`;
+                        tile.style.top = `${newTop}px`;
+                        
+                        // Обновляем значение если изменилось
+                        if (parseInt(tile.textContent) !== value) {
+                            tile.className = `tile tile-${value}`;
+                            tile.textContent = value;
+                            tile.classList.add('tile-merged');
+                            setTimeout(() => {
+                                tile.classList.remove('tile-merged');
+                            }, 200);
+                        }
+                    } else if (parseInt(tile.textContent) !== value) {
+                        // Только значение изменилось (слияние на месте)
+                        tile.className = `tile tile-${value}`;
+                        tile.textContent = value;
+                        tile.classList.add('tile-merged');
+                        setTimeout(() => {
+                            tile.classList.remove('tile-merged');
+                        }, 200);
+                    }
+                    
+                    tile.dataset.row = row;
+                    tile.dataset.col = col;
                 }
             }
         }
@@ -160,6 +214,41 @@ function renderBoard() {
     
     // Сохраняем текущее состояние для следующего рендера
     GameState.previousBoard = GameState.board.map(row => [...row]);
+}
+
+// Отрисовка игрового поля (без анимации, для начальной загрузки)
+function renderBoard() {
+    const gameBoard = document.getElementById('gameBoard');
+    const cells = gameBoard.querySelectorAll('.cell');
+    
+    // Удаляем все существующие плитки
+    const tiles = gameBoard.querySelectorAll('.tile');
+    tiles.forEach(tile => tile.remove());
+    
+    // Создаем плитки для ненулевых значений
+    for (let row = 0; row < BOARD_SIZE; row++) {
+        for (let col = 0; col < BOARD_SIZE; col++) {
+            const value = GameState.board[row][col];
+            if (value !== 0) {
+                const tile = document.createElement('div');
+                tile.className = `tile tile-${value}`;
+                tile.textContent = value;
+                tile.dataset.row = row;
+                tile.dataset.col = col;
+                
+                // Позиционирование плитки
+                const cellIndex = row * BOARD_SIZE + col;
+                const cell = cells[cellIndex];
+                const rect = cell.getBoundingClientRect();
+                const boardRect = gameBoard.getBoundingClientRect();
+                
+                tile.style.left = `${rect.left - boardRect.left}px`;
+                tile.style.top = `${rect.top - boardRect.top}px`;
+                
+                gameBoard.appendChild(tile);
+            }
+        }
+    }
 }
 
 // Обновление счета
@@ -254,7 +343,8 @@ function handleKeyPress(e) {
 function move(direction) {
     if (GameState.gameOver) return;
     
-    // Сохраняем текущее состояние для undo
+    // Сохраняем текущее состояние для undo и анимации
+    const previousBoard = GameState.board.map(row => [...row]);
     saveStateForUndo();
     
     let moved = false;
@@ -282,7 +372,7 @@ function move(direction) {
         for (let i = 0; i < tilesToAdd; i++) {
             addRandomTile();
         }
-        renderBoard();
+        renderBoardWithAnimation(previousBoard);
         updateScore();
         saveGameState();
         
@@ -327,8 +417,8 @@ function moveLeft() {
     let scoreIncrease = 0;
     
     for (let row = 0; row < BOARD_SIZE; row++) {
+        const originalRow = [...GameState.board[row]];
         const newRow = [];
-        const merged = Array(BOARD_SIZE).fill(false);
         
         // Сдвигаем все ненулевые элементы влево
         for (let col = 0; col < BOARD_SIZE; col++) {
@@ -337,14 +427,18 @@ function moveLeft() {
             }
         }
         
-        // Объединяем одинаковые соседние элементы
-        for (let i = 0; i < newRow.length - 1; i++) {
-            if (newRow[i] === newRow[i + 1] && !merged[i]) {
-                newRow[i] *= 2;
-                scoreIncrease += newRow[i];
-                newRow.splice(i + 1, 1);
-                merged[i] = true;
-                moved = true;
+        // Множественное слияние: продолжаем объединять, пока есть пары
+        let changed = true;
+        while (changed && newRow.length > 1) {
+            changed = false;
+            for (let i = 0; i < newRow.length - 1; i++) {
+                if (newRow[i] === newRow[i + 1]) {
+                    newRow[i] *= 2;
+                    scoreIncrease += newRow[i];
+                    newRow.splice(i + 1, 1);
+                    changed = true;
+                    break; // Начинаем заново после слияния
+                }
             }
         }
         
@@ -355,7 +449,7 @@ function moveLeft() {
         
         // Проверяем, было ли движение
         for (let col = 0; col < BOARD_SIZE; col++) {
-            if (GameState.board[row][col] !== newRow[col]) {
+            if (originalRow[col] !== newRow[col]) {
                 moved = true;
             }
         }
@@ -372,8 +466,8 @@ function moveRight() {
     let scoreIncrease = 0;
     
     for (let row = 0; row < BOARD_SIZE; row++) {
+        const originalRow = [...GameState.board[row]];
         const newRow = [];
-        const merged = Array(BOARD_SIZE).fill(false);
         
         // Сдвигаем все ненулевые элементы вправо
         for (let col = BOARD_SIZE - 1; col >= 0; col--) {
@@ -382,14 +476,18 @@ function moveRight() {
             }
         }
         
-        // Объединяем одинаковые соседние элементы
-        for (let i = newRow.length - 1; i > 0; i--) {
-            if (newRow[i] === newRow[i - 1] && !merged[i]) {
-                newRow[i] *= 2;
-                scoreIncrease += newRow[i];
-                newRow.splice(i - 1, 1);
-                merged[i] = true;
-                moved = true;
+        // Множественное слияние: продолжаем объединять, пока есть пары
+        let changed = true;
+        while (changed && newRow.length > 1) {
+            changed = false;
+            for (let i = newRow.length - 1; i > 0; i--) {
+                if (newRow[i] === newRow[i - 1]) {
+                    newRow[i] *= 2;
+                    scoreIncrease += newRow[i];
+                    newRow.splice(i - 1, 1);
+                    changed = true;
+                    break; // Начинаем заново после слияния
+                }
             }
         }
         
@@ -400,7 +498,7 @@ function moveRight() {
         
         // Проверяем, было ли движение
         for (let col = 0; col < BOARD_SIZE; col++) {
-            if (GameState.board[row][col] !== newRow[col]) {
+            if (originalRow[col] !== newRow[col]) {
                 moved = true;
             }
         }
@@ -417,8 +515,12 @@ function moveUp() {
     let scoreIncrease = 0;
     
     for (let col = 0; col < BOARD_SIZE; col++) {
+        const originalCol = [];
+        for (let row = 0; row < BOARD_SIZE; row++) {
+            originalCol.push(GameState.board[row][col]);
+        }
+        
         const newCol = [];
-        const merged = Array(BOARD_SIZE).fill(false);
         
         // Сдвигаем все ненулевые элементы вверх
         for (let row = 0; row < BOARD_SIZE; row++) {
@@ -427,14 +529,18 @@ function moveUp() {
             }
         }
         
-        // Объединяем одинаковые соседние элементы
-        for (let i = 0; i < newCol.length - 1; i++) {
-            if (newCol[i] === newCol[i + 1] && !merged[i]) {
-                newCol[i] *= 2;
-                scoreIncrease += newCol[i];
-                newCol.splice(i + 1, 1);
-                merged[i] = true;
-                moved = true;
+        // Множественное слияние: продолжаем объединять, пока есть пары
+        let changed = true;
+        while (changed && newCol.length > 1) {
+            changed = false;
+            for (let i = 0; i < newCol.length - 1; i++) {
+                if (newCol[i] === newCol[i + 1]) {
+                    newCol[i] *= 2;
+                    scoreIncrease += newCol[i];
+                    newCol.splice(i + 1, 1);
+                    changed = true;
+                    break; // Начинаем заново после слияния
+                }
             }
         }
         
@@ -445,7 +551,7 @@ function moveUp() {
         
         // Проверяем, было ли движение
         for (let row = 0; row < BOARD_SIZE; row++) {
-            if (GameState.board[row][col] !== newCol[row]) {
+            if (originalCol[row] !== newCol[row]) {
                 moved = true;
             }
             GameState.board[row][col] = newCol[row];
@@ -461,8 +567,12 @@ function moveDown() {
     let scoreIncrease = 0;
     
     for (let col = 0; col < BOARD_SIZE; col++) {
+        const originalCol = [];
+        for (let row = 0; row < BOARD_SIZE; row++) {
+            originalCol.push(GameState.board[row][col]);
+        }
+        
         const newCol = [];
-        const merged = Array(BOARD_SIZE).fill(false);
         
         // Сдвигаем все ненулевые элементы вниз
         for (let row = BOARD_SIZE - 1; row >= 0; row--) {
@@ -471,14 +581,18 @@ function moveDown() {
             }
         }
         
-        // Объединяем одинаковые соседние элементы
-        for (let i = newCol.length - 1; i > 0; i--) {
-            if (newCol[i] === newCol[i - 1] && !merged[i]) {
-                newCol[i] *= 2;
-                scoreIncrease += newCol[i];
-                newCol.splice(i - 1, 1);
-                merged[i] = true;
-                moved = true;
+        // Множественное слияние: продолжаем объединять, пока есть пары
+        let changed = true;
+        while (changed && newCol.length > 1) {
+            changed = false;
+            for (let i = newCol.length - 1; i > 0; i--) {
+                if (newCol[i] === newCol[i - 1]) {
+                    newCol[i] *= 2;
+                    scoreIncrease += newCol[i];
+                    newCol.splice(i - 1, 1);
+                    changed = true;
+                    break; // Начинаем заново после слияния
+                }
             }
         }
         
@@ -489,7 +603,7 @@ function moveDown() {
         
         // Проверяем, было ли движение
         for (let row = 0; row < BOARD_SIZE; row++) {
-            if (GameState.board[row][col] !== newCol[row]) {
+            if (originalCol[row] !== newCol[row]) {
                 moved = true;
             }
             GameState.board[row][col] = newCol[row];
@@ -533,6 +647,7 @@ function endGame() {
     GameState.gameOver = true;
     showGameOverModal();
     hideMobileControls();
+    saveGameState();
 }
 
 // Показ модального окна завершения игры
@@ -653,7 +768,7 @@ function hideLeadersModal() {
 // Показ/скрытие мобильных кнопок управления
 function showMobileControls() {
     const mobileControls = document.getElementById('mobileControls');
-    if (window.innerWidth <= 768) {
+    if (window.innerWidth <= 768 && !GameState.gameOver) {
         mobileControls.style.display = 'flex';
     }
 }
