@@ -150,6 +150,57 @@ h1 {
     z-index: 10;
 }
 
+.tile-new {
+    animation: tileAppear 0.2s ease-out;
+}
+
+.tile-merged {
+    animation: tileMerge 0.2s ease-out;
+}
+
+.tile-removing {
+    animation: tileRemove 0.15s ease-out;
+    opacity: 0;
+    transform: scale(0);
+}
+
+@keyframes tileAppear {
+    0% {
+        transform: scale(0);
+        opacity: 0;
+    }
+    50% {
+        transform: scale(1.1);
+    }
+    100% {
+        transform: scale(1);
+        opacity: 1;
+    }
+}
+
+@keyframes tileMerge {
+    0% {
+        transform: scale(1);
+    }
+    50% {
+        transform: scale(1.2);
+    }
+    100% {
+        transform: scale(1);
+    }
+}
+
+@keyframes tileRemove {
+    0% {
+        transform: scale(1);
+        opacity: 1;
+    }
+    100% {
+        transform: scale(0);
+        opacity: 0;
+    }
+}
+
 .tile-2 { background: #eee4da; color: #776e65; }
 .tile-4 { background: #ede0c8; color: #776e65; }
 .tile-8 { background: #f2b179; color: #f9f6f2; }
