@@ -722,7 +722,7 @@ function showLeadersModal() {
     if (leaderboard.length === 0) {
         const row = document.createElement('tr');
         const cell = document.createElement('td');
-        cell.colSpan = 4;
+        cell.setAttribute('colspan', '4');
         cell.textContent = 'Пока нет рекордов';
         cell.style.textAlign = 'center';
         cell.style.padding = '20px';
